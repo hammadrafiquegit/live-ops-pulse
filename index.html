@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Ops Pulse</title>
+  <style>
+    /* ── Reset & Tokens ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #0d0f14;
+      --surface:     #151820;
+      --surface2:    #1c2030;
+      --border:      #262c3d;
+      --text:        #e8eaf0;
+      --muted:       #6b7494;
+      --accent:      #4f7cff;
+      --accent-glow: rgba(79,124,255,.18);
+
+      --red:    #ff4d4d;
+      --orange: #ff8c42;
+      --yellow: #f5c518;
+      --green:  #3ecf8e;
+      --blue:   #4f7cff;
+      --purple: #9b72ff;
+
+      --red-bg:    rgba(255,77,77,.10);
+      --orange-bg: rgba(255,140,66,.10);
+      --yellow-bg: rgba(245,197,24,.10);
+      --green-bg:  rgba(62,207,142,.10);
+      --blue-bg:   rgba(79,124,255,.10);
+      --purple-bg: rgba(155,114,255,.10);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* ── Layout ─────────────────────────────────────────────────── */
+    .app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+    /* ── Top Bar ─────────────────────────────────────────────────── */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 24px;
+      height: 56px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      gap: 16px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      display: flex; align-items: center; gap: 8px;
+      font-weight: 700; font-size: 16px; color: var(--text);
+    }
+    .logo-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 6px var(--accent); }
+      50%       { box-shadow: 0 0 16px var(--accent); }
+    }
+    .badge-critical {
+      background: var(--red-bg); color: var(--red);
+      border: 1px solid rgba(255,77,77,.25);
+      padding: 2px 10px; border-radius: 20px;
+      font-size: 12px; font-weight: 600;
+    }
+    .topbar-right { display: flex; align-items: center; gap: 10px; }
+    .last-updated { color: var(--muted); font-size: 12px; }
+    .btn-refresh {
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); padding: 6px 14px; border-radius: 8px;
+      cursor: pointer; font-size: 13px;
+      transition: border-color .2s, background .2s;
+    }
+    .btn-refresh:hover { border-color: var(--accent); background: var(--accent-glow); }
+
+    /* ── Summary Strip ───────────────────────────────────────────── */
+    .summary-strip {
+      display: flex; gap: 12px; padding: 12px 24px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0; overflow-x: auto;
+    }
+    .summary-strip::-webkit-scrollbar { height: 0; }
+    .summary-card {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 16px;
+      min-width: 160px; flex-shrink: 0;
+      transition: border-color .2s;
+    }
+    .summary-card:hover { border-color: var(--accent); }
+    .summary-icon { font-size: 20px; }
+    .summary-info { display: flex; flex-direction: column; gap: 1px; }
+    .summary-count { font-size: 22px; font-weight: 700; line-height: 1; }
+    .summary-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+
+    /* ── Main Grid ────────────────────────────────────────────────── */
+    .main {
+      flex: 1; display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      gap: 1px;
+      background: var(--border);
+      overflow: hidden;
+    }
+    .col {
+      background: var(--bg);
+      display: flex; flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Column Header ────────────────────────────────────────────── */
+    .col-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .col-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+    .col-logo { font-size: 18px; }
+    .col-count {
+      font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 20px;
+      min-width: 24px; text-align: center;
+    }
+    .count-red    { background: var(--red-bg);    color: var(--red);    border: 1px solid rgba(255,77,77,.2); }
+    .count-orange { background: var(--orange-bg); color: var(--orange); border: 1px solid rgba(255,140,66,.2); }
+    .count-purple { background: var(--purple-bg); color: var(--purple); border: 1px solid rgba(155,114,255,.2); }
+    .count-blue   { background: var(--blue-bg);   color: var(--blue);   border: 1px solid rgba(79,124,255,.2); }
+    .count-green  { background: var(--green-bg);  color: var(--green);  border: 1px solid rgba(62,207,142,.2); }
+
+    /* ── Items List ───────────────────────────────────────────────── */
+    .items {
+      flex: 1; overflow-y: auto;
+      padding: 10px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .items::-webkit-scrollbar { width: 4px; }
+    .items::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* ── Item Card ────────────────────────────────────────────────── */
+    .item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+      position: relative;
+      overflow: hidden;
+    }
+    .item::before {
+      content: '';
+      position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+      border-radius: 10px 0 0 10px;
+    }
+    .item.sev-critical::before { background: var(--red); }
+    .item.sev-high::before     { background: var(--orange); }
+    .item.sev-medium::before   { background: var(--yellow); }
+    .item.sev-low::before      { background: var(--green); }
+    .item:hover { border-color: var(--accent); background: var(--surface2); }
+
+    .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+    .item-title { font-weight: 600; font-size: 13px; line-height: 1.3; }
+    .pill {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 20px;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .pill-red    { background: var(--red-bg);    color: var(--red); }
+    .pill-orange { background: var(--orange-bg); color: var(--orange); }
+    .pill-yellow { background: var(--yellow-bg); color: var(--yellow); }
+    .pill-green  { background: var(--green-bg);  color: var(--green); }
+    .pill-blue   { background: var(--blue-bg);   color: var(--blue); }
+    .pill-purple { background: var(--purple-bg); color: var(--purple); }
+
+    .item-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+    .meta-chip {
+      display: flex; align-items: center; gap: 4px;
+      font-size: 11px; color: var(--muted);
+    }
+    .meta-chip .dot {
+      width: 5px; height: 5px; border-radius: 50%; background: var(--muted); flex-shrink: 0;
+    }
+    .item-body { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+    .item-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+    .assignee { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+    .avatar {
+      width: 18px; height: 18px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 700; color: white;
+      flex-shrink: 0;
+    }
+    .time { font-size: 11px; color: var(--muted); }
+
+    /* Section divider */
+    .section-divider {
+      display: flex; align-items: center; gap: 8px;
+      padding: 4px 0 2px;
+    }
+    .section-divider-label { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; white-space: nowrap; }
+    .section-divider-line { flex: 1; height: 1px; background: var(--border); }
+
+    /* ── Empty State ─────────────────────────────────────────────── */
+    .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--muted); gap: 8px; }
+    .empty-icon { font-size: 32px; opacity: .3; }
+
+    /* ── Tooltip ─────────────────────────────────────────────────── */
+    [data-tip] { position: relative; }
+    [data-tip]::after {
+      content: attr(data-tip);
+      position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+      background: #2a2f42; color: var(--text); font-size: 11px; white-space: nowrap;
+      padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border);
+      pointer-events: none; opacity: 0; transition: opacity .15s;
+      z-index: 99;
+    }
+    [data-tip]:hover::after { opacity: 1; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Top Bar ──────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo">
+        <div class="logo-dot"></div>
+        Live Ops Pulse
+      </div>
+      <span class="badge-critical" id="criticalBadge">● 7 critical</span>
+    </div>
+    <div class="topbar-right">
+      <span class="last-updated" id="lastUpdated">Updated just now</span>
+      <button class="btn-refresh" onclick="refresh()">⟳ Refresh</button>
+    </div>
+  </header>
+
+  <!-- ── Summary Strip ────────────────────────────────────────── -->
+  <div class="summary-strip">
+    <div class="summary-card">
+      <div class="summary-icon">🔴</div>
+      <div class="summary-info">
+        <div class="summary-count" style="color:var(--red)" id="countZendesk">5</div>
+        <div class="summary-label">Urgent Tickets</div>
+      </div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-icon">🟠</div>
+      <div class="summary-info">
+        <div class="summary-count" style="color:var(--orange)" id="countClickup">8</div>
+        <div class="summary-label">Blocked Tasks</div>
+      </div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-icon">🟣</div>
+      <div class="summary-info">
+        <div class="summary-count" style="color:var(--purple)" id="countSlack">12</div>
+        <div class="summary-label">Slack Alerts</div>
+      </div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-icon">🔵</div>
+      <div class="summary-info">
+        <div class="summary-count" style="color:var(--blue)" id="countGmail">4</div>
+        <div class="summary-label">Critical Emails</div>
+      </div>
+    </div>
+    <div class="summary-card" style="margin-left:auto; min-width:140px;">
+      <div class="summary-icon">✅</div>
+      <div class="summary-info">
+        <div class="summary-count" style="color:var(--green)">23</div>
+        <div class="summary-label">Resolved Today</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Main Columns ──────────────────────────────────────────── -->
+  <div class="main">
+
+    <!-- ═══════════════ ZENDESK COLUMN ══════════════════════════ -->
+    <div class="col">
+      <div class="col-header">
+        <div class="col-title">
+          <span class="col-logo">🎫</span> Zendesk
+        </div>
+        <span class="col-count count-red">5 urgent</span>
+      </div>
+      <div class="items" id="zendeskItems">
+
+        <div class="section-divider">
+          <span class="section-divider-label">Critical</span>
+          <div class="section-divider-line"></div>
+        </div>
+
+        <div class="item sev-critical">
+          <div class="item-top">
+            <div class="item-title">Payment gateway down — orders failing</div>
+            <span class="pill pill-red">CRITICAL</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#8821</span>
+            <span class="meta-chip"><span class="dot"></span>Enterprise</span>
+            <span class="meta-chip"><span class="dot"></span>⏱ 3h 42m open</span>
+          </div>
+          <div class="item-body">Customer unable to process any transactions. Revenue impact ~$12k/hr. Needs immediate escalation.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#e84393">SR</div>
+              Sara R.
+            </div>
+            <span class="time">3h ago</span>
+          </div>
+        </div>
+
+        <div class="item sev-critical">
+          <div class="item-top">
+            <div class="item-title">Data export broken — compliance deadline today</div>
+            <span class="pill pill-red">CRITICAL</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#8819</span>
+            <span class="meta-chip"><span class="dot"></span>Enterprise</span>
+            <span class="meta-chip"><span class="dot"></span>⏱ 5h 10m open</span>
+          </div>
+          <div class="item-body">Acme Corp must submit regulatory report by 5 PM. Export wizard returns 500 error.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#4f7cff">AK</div>
+              Ali K.
+            </div>
+            <span class="time">5h ago</span>
+          </div>
+        </div>
+
+        <div class="section-divider">
+          <span class="section-divider-label">High Priority</span>
+          <div class="section-divider-line"></div>
+        </div>
+
+        <div class="item sev-high">
+          <div class="item-top">
+            <div class="item-title">SSO login failing for all EU users</div>
+            <span class="pill pill-orange">HIGH</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#8817</span>
+            <span class="meta-chip"><span class="dot"></span>Multiple accounts</span>
+            <span class="meta-chip"><span class="dot"></span>⏱ 1h 20m open</span>
+          </div>
+          <div class="item-body">15 enterprise accounts affected. Auth0 error 403 on callback URL.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#ff8c42">MJ</div>
+              Mike J.
+            </div>
+            <span class="time">1h ago</span>
+          </div>
+        </div>
+
+        <div class="item sev-high">
+          <div class="item-top">
+            <div class="item-title">Bulk import stuck at 0% — 2nd report today</div>
+            <span class="pill pill-orange">HIGH</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#8815</span>
+            <span class="meta-chip"><span class="dot"></span>Pro Plan</span>
+            <span class="meta-chip"><span class="dot"></span>⏱ 2h 55m open</span>
+          </div>
+          <div class="item-body">Import queue appears frozen. Three separate customers reporting same issue.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#9b72ff">LM</div>
+              Layla M.
+            </div>
+            <span class="time">3h ago</span>
+          </div>
+        </div>
+
+        <div class="item sev-high">
+          <div class="item-top">
+            <div class="item-title">Webhook delivery stopped 45 min ago</div>
+            <span class="pill pill-orange">HIGH</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#8813</span>
+            <span class="meta-chip"><span class="dot"></span>API customer</span>
+            <span class="meta-chip"><span class="dot"></span>⏱ 45m open</span>
+          </div>
+          <div class="item-body">All webhook events queuing but not dispatching. Affects 40+ integrations.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#3ecf8e">HR</div>
+              Hammad R.
+            </div>
+            <span class="time">45m ago</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ═══════════════ CLICKUP COLUMN ═══════════════════════════ -->
+    <div class="col">
+      <div class="col-header">
+        <div class="col-title">
+          <span class="col-logo">✅</span> ClickUp
+        </div>
+        <span class="col-count count-orange">8 blocked</span>
+      </div>
+      <div class="items">
+
+        <div class="section-divider">
+          <span class="section-divider-label">Overdue</span>
+          <div class="section-divider-line"></div>
+        </div>
+
+        <div class="item sev-critical">
+          <div class="item-top">
+            <div class="item-title">Fix webhook retry logic — v2.4 blocker</div>
+            <span class="pill pill-red">3 days late</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>Engineering</span>
+            <span class="meta-chip"><span class="dot"></span>Sprint 12</span>
+          </div>
+          <div class="item-body">Blocking two downstream tasks. No PR opened yet. Due April 2nd.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#4f7cff">AK</div>
+              Ali K.
+            </div>
+            <span class="time">Due Apr 2</span>
+          </div>
+        </div>
+
+        <div class="item sev-critical">
+          <div class="item-top">
+            <div class="item-title">Migrate prod DB to new schema</div>
+            <span class="pill pill-red">2 days late</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>Infrastructure</span>
+            <span class="meta-chip"><span class="dot"></span>Q2 Initiative</span>
+          </div>
+          <div class="item-body">Migration script ready but waiting on DBA sign-off. Escalate now.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#e84393">SR</div>
+              Sara R.
+            </div>
+            <span class="time">Due Apr 3</span>
+          </div>
+        </div>
+
+        <div class="section-divider">
+          <span class="section-divider-label">Blocked</span>
+          <div class="section-divider-line"></div>
+        </div>
+
+        <div class="item sev-high">
+          <div class="item-top">
+            <div class="item-title">Analytics dashboard — waiting on design handoff</div>
+            <span class="pill pill-orange">BLOCKED</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>Product</span>
+            <span class="meta-chip"><span class="dot"></span>Blocked 2d</span>
+          </div>
+          <div class="item-body">Dev ready but no Figma specs. Design team unresponsive in thread.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#ff8c42">MJ</div>
+              Mike J.
+            </div>
+            <span class="time">Blocked 2d</span>
+          </div>
+        </div>
+
+        <div class="item sev-high">
+          <div class="item-top">
+            <div class="item-title">Onboarding email sequence — needs legal approval</div>
+            <span class="pill pill-orange">BLOCKED</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>Marketing</span>
+            <span class="meta-chip"><span class="dot"></span>Blocked 4d</span>
+          </div>
+          <div class="item-body">Copy written and reviewed. Waiting on legal for 4 days — launch pushed.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#9b72ff">LM</div>
+              Layla M.
+            </div>
+            <span class="time">Blocked 4d</span>
+          </div>
+        </div>
+
+        <div class="item sev-medium">
+          <div class="item-top">
+            <div class="item-title">Q2 OKR review doc — no owner assigned</div>
+            <span class="pill pill-yellow">NO OWNER</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>Leadership</span>
+            <span class="meta-chip"><span class="dot"></span>Due Apr 7</span>
+          </div>
+          <div class="item-body">Task created 6 days ago with no assignee. Due in 2 days.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#6b7494">?</div>
+              Unassigned
+            </div>
+            <span class="time">Due Apr 7</span>
+          </div>
+        </div>
+
+        <div class="item sev-medium">
+          <div class="item-top">
+            <div class="item-title">Security audit — 3 subtasks still open</div>
+            <span class="pill pill-yellow">IN PROGRESS</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>Security</span>
+            <span class="meta-chip"><span class="dot"></span>3/6 done</span>
+          </div>
+          <div class="item-body">Parent task due Apr 8. Three subtasks have had no activity in 5 days.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#3ecf8e">HR</div>
+              Hammad R.
+            </div>
+            <span class="time">Due Apr 8</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ═══════════════ SLACK COLUMN ═════════════════════════════ -->
+    <div class="col">
+      <div class="col-header">
+        <div class="col-title">
+          <span class="col-logo">💬</span> Slack
+        </div>
+        <span class="col-count count-purple">12 alerts</span>
+      </div>
+      <div class="items">
+
+        <div class="section-divider">
+          <span class="section-divider-label">Alerts & Incidents</span>
+          <div class="section-divider-line"></div>
+        </div>
+
+        <div class="item sev-critical">
+          <div class="item-top">
+            <div class="item-title">#incidents — P0 alert: API error rate 18%</div>
+            <span class="pill pill-red">P0</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#incidents</span>
+            <span class="meta-chip"><span class="dot"></span>🤖 Datadog</span>
+          </div>
+          <div class="item-body">Error rate spiked from 0.4% → 18% at 09:14 UTC. No acknowledgment yet.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#ff4d4d">🤖</div>
+              Datadog Bot
+            </div>
+            <span class="time">22m ago</span>
+          </div>
+        </div>
+
+        <div class="item sev-high">
+          <div class="item-top">
+            <div class="item-title">#on-call — No response to page (18 min)</div>
+            <span class="pill pill-orange">UNANSWERED</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#on-call</span>
+            <span class="meta-chip"><span class="dot"></span>PagerDuty</span>
+          </div>
+          <div class="item-body">On-call engineer was paged 18 minutes ago with no acknowledgment or response.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#ff8c42">PD</div>
+              PagerDuty
+            </div>
+            <span class="time">18m ago</span>
+          </div>
+        </div>
+
+        <div class="item sev-high">
+          <div class="item-top">
+            <div class="item-title">#deploys — Prod deploy stuck: 47 min</div>
+            <span class="pill pill-orange">STUCK</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#deploys</span>
+            <span class="meta-chip"><span class="dot"></span>GitHub Actions</span>
+          </div>
+          <div class="item-body">Deploy pipeline for `main` branch running 47 min — normal is 8 min. Likely hung.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#9b72ff">GH</div>
+              GitHub Bot
+            </div>
+            <span class="time">47m ago</span>
+          </div>
+        </div>
+
+        <div class="section-divider">
+          <span class="section-divider-label">Unanswered Mentions</span>
+          <div class="section-divider-line"></div>
+        </div>
+
+        <div class="item sev-medium">
+          <div class="item-top">
+            <div class="item-title">"@hammad can you unblock this?" — 2h no reply</div>
+            <span class="pill pill-yellow">MENTION</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#engineering</span>
+            <span class="meta-chip"><span class="dot"></span>From: Ali K.</span>
+          </div>
+          <div class="item-body">Direct mention about webhook PR review. Engineer waiting to merge.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#4f7cff">AK</div>
+              Ali K.
+            </div>
+            <span class="time">2h ago</span>
+          </div>
+        </div>
+
+        <div class="item sev-medium">
+          <div class="item-top">
+            <div class="item-title">Decision needed: rollback v2.3 or hotfix?</div>
+            <span class="pill pill-yellow">DECISION</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>#leadership</span>
+            <span class="meta-chip"><span class="dot"></span>From: Sara R.</span>
+          </div>
+          <div class="item-body">Team waiting on go/no-go decision for rollback. Posted 1.5h ago, no reply.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#e84393">SR</div>
+              Sara R.
+            </div>
+            <span class="time">1.5h ago</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ═══════════════ GMAIL COLUMN ══════════════════════════════ -->
+    <div class="col">
+      <div class="col-header">
+        <div class="col-title">
+          <span class="col-logo">📧</span> Gmail
+        </div>
+        <span class="col-count count-blue">4 critical</span>
+      </div>
+      <div class="items">
+
+        <div class="section-divider">
+          <span class="section-divider-label">Needs Reply</span>
+          <div class="section-divider-line"></div>
+        </div>
+
+        <div class="item sev-critical">
+          <div class="item-top">
+            <div class="item-title">Acme Corp — Threatening to churn if no fix by EOD</div>
+            <span class="pill pill-red">CHURN RISK</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>ceo@acme.com</span>
+            <span class="meta-chip"><span class="dot"></span>$120k ARR</span>
+          </div>
+          <div class="item-body">CEO emailed directly. Referencing export bug. No reply in 4 hours.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#ff4d4d">JB</div>
+              John B. (Acme)
+            </div>
+            <span class="time">4h ago</span>
+          </div>
+        </div>
+
+        <div class="item sev-high">
+          <div class="item-top">
+            <div class="item-title">VentureX — Contract renewal unsigned, deadline today</div>
+            <span class="pill pill-orange">DEADLINE</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>legal@venturex.io</span>
+            <span class="meta-chip"><span class="dot"></span>$85k ARR</span>
+          </div>
+          <div class="item-body">Sent contract 5 days ago. 3 follow-ups. Auto-expires midnight tonight.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#ff8c42">KL</div>
+              Kate L. (VentureX)
+            </div>
+            <span class="time">1d ago</span>
+          </div>
+        </div>
+
+        <div class="item sev-high">
+          <div class="item-top">
+            <div class="item-title">Investor update — Board member asking for Q1 numbers</div>
+            <span class="pill pill-orange">INVESTOR</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>board@investors.vc</span>
+            <span class="meta-chip"><span class="dot"></span>Board member</span>
+          </div>
+          <div class="item-body">Requesting Q1 metrics ahead of quarterly call tomorrow. No reply yet.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#9b72ff">RM</div>
+              Rachel M.
+            </div>
+            <span class="time">6h ago</span>
+          </div>
+        </div>
+
+        <div class="item sev-medium">
+          <div class="item-top">
+            <div class="item-title">AWS — Billing anomaly: 340% cost spike this week</div>
+            <span class="pill pill-yellow">BILLING</span>
+          </div>
+          <div class="item-meta">
+            <span class="meta-chip"><span class="dot"></span>billing@aws.amazon.com</span>
+            <span class="meta-chip"><span class="dot"></span>Auto-alert</span>
+          </div>
+          <div class="item-body">AWS detected unusual spend — $18,400 vs normal $5,400/week. Review needed.</div>
+          <div class="item-footer">
+            <div class="assignee">
+              <div class="avatar" style="background:#f5c518">AW</div>
+              AWS Billing
+            </div>
+            <span class="time">3h ago</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div><!-- end .main -->
+
+</div><!-- end .app -->
+
+<script>
+  // ── Clock ──────────────────────────────────────────────────────
+  function updateTime() {
+    const el = document.getElementById('lastUpdated');
+    el.textContent = 'Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  }
+  updateTime();
+
+  // ── Refresh button ────────────────────────────────────────────
+  function refresh() {
+    const el = document.getElementById('lastUpdated');
+    el.textContent = 'Refreshing…';
+    setTimeout(() => {
+      updateTime();
+      // In Phase 2+ this will call real APIs
+    }, 800);
+  }
+
+  // ── Keyboard shortcut: R to refresh ──────────────────────────
+  document.addEventListener('keydown', e => {
+    if (e.key === 'r' || e.key === 'R') refresh();
+  });
+
+  // ── Click item: open details panel (placeholder) ─────────────
+  document.querySelectorAll('.item').forEach(item => {
+    item.addEventListener('click', () => {
+      // Phase 2+: open side panel with full details & action buttons
+    });
+  });
+</script>
+</body>
+</html>
